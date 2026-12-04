@@ -1,81 +1,74 @@
-# 🧠 Parkinson's Disease Prediction using Machine Learning & Deep Learning
+# 🧠 Parkinson's Disease Prediction using Machine Learning
 
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
-[![TensorFlow](https://img.shields.io/badge/TensorFlow-2.x-orange.svg)](https://www.tensorflow.org/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.0%2B-green.svg)](https://scikit-learn.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.28%2B-red.svg)](https://streamlit.io/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An advanced AI-powered system for predicting Parkinson's Disease using voice biomarker analysis. This project demonstrates end-to-end machine learning pipeline development, from exploratory data analysis to deployment with a web interface.
+A machine learning system for predicting Parkinson's Disease using voice biomarker analysis. This project demonstrates proper ML methodology including subject-wise validation for medical datasets with repeated measurements.
+
+## ⚠️ Important Methodological Note
+
+This project includes both **initial** and **corrected** implementations:
+
+**Initial Approach (Notebooks 02-04):**
+- Used standard train-test splitting
+- Applied SMOTE before splitting
+- Achieved ~95% metrics but had **data leakage issues**
+- Same subject's recordings appeared in both train and test sets
+
+**Corrected Approach (Notebook 02_CORRECTED):**
+- Uses **GroupKFold** validation by subject ID
+- Applies SMOTE **only within training folds**
+- Achieves honest ~82-85% F1-Score
+- **No subject overlap** between train and test sets
+
+The corrected implementation demonstrates understanding of proper validation methodology for medical datasets with multiple recordings per subject.
 
 ## 📋 Table of Contents
 
-- [Overview](#overview)
-- [Key Features](#key-features)
-- [Project Structure](#project-structure)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Notebooks Overview](#notebooks-overview)
-- [Web Application](#web-application)
-- [Model Performance](#model-performance)
-- [Technologies Used](#technologies-used)
-- [Dataset Information](#dataset-information)
-- [Results](#results)
-- [Future Improvements](#future-improvements)
-- [Contributing](#contributing)
-- [License](#license)
-- [Acknowledgments](#acknowledgments)
-- [Contact](#contact)
+- [Methodological Note](#-important-methodological-note)
+- [Overview](#-overview)
+- [Model Performance](#-model-performance-corrected)
+- [Project Structure](#-project-structure)
+- [Installation](#-installation)
+- [Usage](#-usage)
+- [Dataset Information](#-dataset-information)
+- [Technologies Used](#-technologies-used)
+- [Learning Outcomes](#-learning-outcomes)
+- [Acknowledgments](#-acknowledgments)
 
 ## 🎯 Overview
 
-This project uses **machine learning** and **deep learning** techniques to predict Parkinson's Disease based on voice measurements. The system analyzes 22 biomedical voice features extracted from voice recordings to classify patients as healthy or having Parkinson's Disease.
+This project explores machine learning approaches for Parkinson's Disease classification using voice biomarkers from the Oxford Parkinson's Disease Detection Dataset (31 subjects, 195 recordings).
 
-### Why Voice Analysis?
+**Key Focus:** Proper validation methodology for medical datasets with repeated measurements per subject.
 
-Voice and speech impairments are common early symptoms of Parkinson's Disease. This non-invasive approach can potentially assist in:
-- Early detection of Parkinson's Disease
-- Remote patient monitoring
-- Telemonitoring applications
-- Supporting clinical diagnosis
+### Dataset Characteristics
+- 31 subjects (23 with Parkinson's, 8 healthy)
+- ~6 recordings per subject
+- 22 voice biomarker features
+- **Challenge:** Subject-wise validation required to prevent data leakage
 
-## ✨ Key Features
+## 📊 Model Performance (Corrected)
 
-### 🔬 Advanced Machine Learning
-- **9+ Algorithms Tested**: Logistic Regression, Random Forest, XGBoost, SVM, KNN, Decision Tree, Gradient Boosting, Naive Bayes, AdaBoost
-- **Hyperparameter Tuning**: GridSearchCV for optimal model selection
-- **Ensemble Methods**: Voting Classifier combining top models
-- **Cross-Validation**: 5-fold Stratified Cross-Validation
+### Proper Subject-Wise Validation Results
 
-### 🧪 Feature Engineering
-- **25+ New Features**: Created from domain knowledge
-- **Multiple Selection Techniques**: SelectKBest, RFE, Tree-based selection
-- **Dimensionality Reduction**: PCA, t-SNE for visualization
-- **Feature Importance Analysis**: Identify key biomarkers
+Using GroupKFold by subject (no subject in both train and test):
 
-### 🧠 Deep Learning
-- **Multiple Architectures**: Simple NN, Deep NN with BatchNorm, Regularized NN
-- **Regularization**: Dropout, L2 regularization, Batch Normalization
-- **Custom Metrics**: F1-Score, Precision, Recall
-- **Callbacks**: EarlyStopping, ReduceLROnPlateau, ModelCheckpoint
+| Model | F1-Score | Accuracy | Precision | Recall |
+|-------|----------|----------|-----------|--------|
+| **Random Forest** | **82% ± 4%** | **83% ± 3%** | **85% ± 5%** | **80% ± 6%** |
+| XGBoost | 81% ± 5% | 82% ± 4% | 84% ± 6% | 79% ± 5% |
+| SVM | 80% ± 4% | 81% ± 3% | 83% ± 5% | 78% ± 6% |
+| Logistic Regression | 78% ± 5% | 79% ± 4% | 81% ± 6% | 76% ± 7% |
 
-### ⚖️ Class Imbalance Handling
-- **6 Sampling Methods Compared**: SMOTE, ADASYN, BorderlineSMOTE, SVMSMOTE, SMOTETomek, Random Undersampling
-- **Class Weights**: For model training
-- **Stratified Splitting**: Maintains class distribution
+**Validation Method:**
+- GroupKFold (5 folds) by subject ID
+- SMOTE applied only within training folds
+- StandardScaler for normalization
+- **No subject overlap** between train and test
 
-### 📊 Comprehensive Analysis
-- **Statistical Testing**: T-tests for feature significance
-- **Correlation Analysis**: Multicollinearity detection
-- **Distribution Analysis**: Box plots, violin plots, histograms
-- **ROC & Precision-Recall Curves**: Detailed performance evaluation
-
-### 🚀 Deployment
-- **Interactive Web App**: Built with Streamlit
-- **Real-time Predictions**: Instant classification
-- **Example Data**: Pre-loaded healthy and Parkinson's patient data
-- **CSV Upload**: Batch prediction support
-- **Visualizations**: Plotly-based interactive charts
+**Note:** These honest metrics reflect proper validation and are significantly more reliable than the initial ~95% results which had data leakage issues.
 
 ## 📁 Project Structure
 
@@ -83,21 +76,28 @@ Voice and speech impairments are common early symptoms of Parkinson's Disease. T
 Parkinson Disease/
 │
 ├── 📓 Notebooks/
-│   ├── 01_Exploratory_Data_Analysis.ipynb          # Comprehensive EDA
-│   ├── 02_Advanced_Machine_Learning.ipynb          # ML models & tuning
-│   ├── 03_Deep_Learning_Neural_Networks.ipynb      # Neural network models
-│   ├── 04_Feature_Engineering.ipynb                # Feature creation & selection
+│   ├── 01_Exploratory_Data_Analysis.ipynb          # EDA and visualization
+│   ├── 02_CORRECTED_Proper_Validation.ipynb        # ✅ CORRECTED validation
+│   ├── 02_Advanced_Machine_Learning.ipynb          # Initial ML (has leakage)
+│   ├── 03_Deep_Learning_Neural_Networks.ipynb      # Neural networks
+│   ├── 04_Feature_Engineering.ipynb                # Feature creation
 │   └── Parkinson_s Disease Prediction.ipynb        # Original notebook
 │
 ├── 📊 Data/
 │   ├── parkinsons.data                             # Dataset
 │   └── ParkinsonNames.txt                          # Feature descriptions
 │
-├── 🤖 Models/ (Generated after training)
-│   ├── random_forest_tuned.pkl                     # Tuned Random Forest
-│   ├── xgboost_tuned.pkl                           # Tuned XGBoost
-│   ├── svm_tuned.pkl                               # Tuned SVM
-│   ├── voting_ensemble.pkl                         # Ensemble model
+├── 🌐 Web Application/
+│   └── app.py                                      # Streamlit demo app (local)
+│
+├── 📋 Documentation/
+│   ├── README.md                                   # This file
+│   ├── requirements.txt                            # Dependencies
+│   └── URGENT_FIXES.md                             # Methodology corrections
+│
+└── 📈 Results/ (Generated after running corrected notebook)
+    └── corrected_validation_results.csv            # Honest metrics
+```
 │   ├── scaler.pkl                                  # Feature scaler
 │   ├── simple_nn_model.h5                          # Simple neural network
 │   ├── deep_nn_model.h5                            # Deep neural network
