@@ -26,13 +26,13 @@ def get_candidate_models(random_state: int = RANDOM_STATE) -> Dict[str, BaseEsti
         max_depth=None,
         min_samples_leaf=2,
         random_state=random_state,
-        n_jobs=-1,
+        n_jobs=1,
     )
     et = ExtraTreesClassifier(
         n_estimators=200,
         min_samples_leaf=2,
         random_state=random_state,
-        n_jobs=-1,
+        n_jobs=1,
     )
     gb = GradientBoostingClassifier(
         n_estimators=120,
@@ -62,7 +62,7 @@ def get_candidate_models(random_state: int = RANDOM_STATE) -> Dict[str, BaseEsti
     )
     voting = VotingClassifier(
         estimators=[
-            ("rf", RandomForestClassifier(n_estimators=200, min_samples_leaf=2, random_state=random_state, n_jobs=-1)),
+            ("rf", RandomForestClassifier(n_estimators=200, min_samples_leaf=2, random_state=random_state, n_jobs=1)),
             ("gb", GradientBoostingClassifier(n_estimators=120, learning_rate=0.05, max_depth=3, random_state=random_state)),
             ("svm", SVC(kernel="rbf", C=1.0, probability=True, random_state=random_state)),
         ],
