@@ -1,652 +1,147 @@
-# 🧠 Parkinson's Disease Prediction using Machine Learning
+# Parkinson's Disease Voice Biomarker Classification
 
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
-[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.0%2B-green.svg)](https://scikit-learn.org/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.28%2B-red.svg)](https://streamlit.io/)
+A modular, reproducible machine learning pipeline and local Streamlit application for classifying Parkinson's Disease from sustained-vowel voice biomarkers using **leak-free subject-wise cross-validation**.
 
-A machine learning system for predicting Parkinson's Disease using voice biomarker analysis. This project demonstrates proper ML methodology including subject-wise validation for medical datasets with repeated measurements.
+## Methodological Focus
 
-## ⚠️ Important Methodological Note
+Medical datasets with repeated recordings per patient require group-aware validation. In the Oxford Parkinson's Disease Detection Dataset (`parkinsons.data`), each individual contributes 6 to 7 sustained-vowel recordings:
 
-This project includes both **initial** and **corrected** implementations:
+- **Naive row-level splitting** places recordings from the same subject in both training and test sets, inflating F1-scores to ~95% due to speaker memorization.
+- **This repository (`src/` & `scripts/train.py`)** extracts the `phon_R01_SXX` subject identifier from every recording, enforces **zero subject overlap** using 5-fold `StratifiedGroupKFold`, and fits feature scaling and SMOTE oversampling **strictly inside each training fold**.
 
-**Initial Approach (Notebooks 02-04):**
-- Used standard train-test splitting
-- Applied SMOTE before splitting
-- Achieved ~95% metrics but had **data leakage issues**
-- Same subject's recordings appeared in both train and test sets
+*(Note: Notebooks `01`–`04` document initial exploratory experiments prior to subject-grouping; `02_CORRECTED_Proper_Validation.ipynb` and the `src/` package implement the corrected subject-wise validation pipeline.)*
 
-**Corrected Approach (Notebook 02_CORRECTED):**
-- Uses **GroupKFold** validation by subject ID
-- Applies SMOTE **only within training folds**
-- Achieves honest ~82-85% F1-Score
-- **No subject overlap** between train and test sets
+## Dataset Summary
 
-The corrected implementation demonstrates understanding of proper validation methodology for medical datasets with multiple recordings per subject.
+- **Source:** Oxford Parkinson's Disease Detection Dataset (Little et al., 2007; 2009)
+- **Recordings:** 195 sustained vowel phonations (147 Parkinson's, 48 healthy)
+- **Unique Subject IDs:** 32 `phon_R01_SXX` identifiers in `parkinsons.data` (24 Parkinson's subjects, 8 healthy controls; 6–7 recordings per subject, mean 6.09; *note: `ParkinsonNames.txt` describes 31 people, while the CSV contains 32 distinct subject IDs*)
+- **Features:** 22 acoustic biomarkers (fundamental frequency, jitter, shimmer, noise-to-harmonics ratios, and nonlinear dynamical complexity) + 6 leak-free row-wise engineered features (`freq_range`, `freq_rel_range`, `jitter_shimmer_ratio`, `log_nhr`, `log_jitter_pct`, `nonlinear_energy`)
 
-## 📋 Table of Contents
+## Verified Subject-Wise Cross-Validation Results
 
-- [Methodological Note](#-important-methodological-note)
-- [Overview](#-overview)
-- [Model Performance](#-model-performance-corrected)
-- [Project Structure](#-project-structure)
-- [Installation](#-installation)
-- [Usage](#-usage)
-- [Dataset Information](#-dataset-information)
-- [Technologies Used](#-technologies-used)
-- [Learning Outcomes](#-learning-outcomes)
-- [Acknowledgments](#-acknowledgments)
+All models below were evaluated using **5-fold `StratifiedGroupKFold`** grouped by `subject_id` with in-fold `StandardScaler` and fold-safe SMOTE (`python scripts/train.py`).
 
-## 🎯 Overview
+### Tuned Models Comparison
 
-This project explores machine learning approaches for Parkinson's Disease classification using voice biomarkers from the Oxford Parkinson's Disease Detection Dataset (31 subjects, 195 recordings).
+| Model | F1-Score | Accuracy | Balanced Acc | Precision | Recall (Sens.) | Specificity | ROC-AUC |
+|-------|----------|----------|--------------|-----------|----------------|-------------|---------|
+| **Extra Trees** | **0.869 ± 0.084** | **0.789 ± 0.136** | 0.697 ± 0.212 | 0.829 ± 0.138 | **0.928 ± 0.057** | 0.467 ± 0.414 | **0.865 ± 0.096** |
+| **Gradient Boosting** | 0.864 ± 0.045 | 0.787 ± 0.072 | **0.722 ± 0.147** | **0.848 ± 0.115** | 0.894 ± 0.040 | **0.550 ± 0.323** | 0.824 ± 0.124 |
+| **SVM (RBF)** | 0.834 ± 0.070 | 0.746 ± 0.101 | 0.664 ± 0.139 | 0.822 ± 0.110 | 0.862 ± 0.099 | 0.467 ± 0.287 | 0.750 ± 0.125 |
+| **Random Forest** | 0.809 ± 0.054 | 0.711 ± 0.082 | 0.653 ± 0.164 | 0.825 ± 0.134 | 0.822 ± 0.107 | 0.483 ± 0.396 | 0.830 ± 0.077 |
+| **Logistic Regression** | 0.803 ± 0.078 | 0.717 ± 0.094 | 0.687 ± 0.142 | 0.849 ± 0.114 | 0.791 ± 0.162 | 0.583 ± 0.342 | 0.783 ± 0.115 |
 
-**Key Focus:** Proper validation methodology for medical datasets with repeated measurements per subject.
+Additional baseline candidates evaluated in `results/cv_model_comparison.csv`:
+- **Soft Voting Ensemble (RF + GB + SVM):** F1 `0.830 ± 0.040`, Balanced Accuracy `0.669 ± 0.166`, ROC-AUC `0.851 ± 0.092`
+- **MLP Neural Network:** F1 `0.777 ± 0.085`, Balanced Accuracy `0.698 ± 0.100`, ROC-AUC `0.843 ± 0.106`
 
-### Dataset Characteristics
-- 31 subjects (23 with Parkinson's, 8 healthy)
-- ~6 recordings per subject
-- 22 voice biomarker features
-- **Challenge:** Subject-wise validation required to prevent data leakage
+> **Clinical Interpretation:** Because only 8 healthy control subjects exist across 5 folds (1–2 healthy subjects per test fold), specificity exhibits high fold-to-fold variance. Reporting Balanced Accuracy, Specificity, and ROC-AUC alongside F1 gives a realistic view of generalization on small clinical cohorts.
 
-## 📊 Model Performance (Corrected)
+### Top Voice Biomarkers (Held-Out CV Permutation Importance)
 
-### Proper Subject-Wise Validation Results
+Ranked by mean F1 drop across held-out subject folds (`results/feature_importance.csv`):
+1. `MDVP:Fo(Hz)` (Average vocal fundamental frequency)
+2. `RPDE` (Recurrence period density entropy)
+3. `PPE` (Pitch period entropy)
+4. `MDVP:Fhi(Hz)` (Maximum vocal fundamental frequency)
+5. `MDVP:Flo(Hz)` (Minimum vocal fundamental frequency)
+6. `Shimmer:APQ3` (Three-point amplitude perturbation quotient)
 
-Using GroupKFold by subject (no subject in both train and test):
+## Evaluation Figures
 
-| Model | F1-Score | Accuracy | Precision | Recall |
-|-------|----------|----------|-----------|--------|
-| **Random Forest** | **82% ± 4%** | **83% ± 3%** | **85% ± 5%** | **80% ± 6%** |
-| XGBoost | 81% ± 5% | 82% ± 4% | 84% ± 6% | 79% ± 5% |
-| SVM | 80% ± 4% | 81% ± 3% | 83% ± 5% | 78% ± 6% |
-| Logistic Regression | 78% ± 5% | 79% ± 4% | 81% ± 6% | 76% ± 7% |
+| Model Comparison | ROC & PR Curves |
+|---|---|
+| ![Model Comparison](reports/figures/model_comparison.png) | ![ROC and PR Curves](reports/figures/roc_pr_curves.png) |
 
-**Validation Method:**
-- GroupKFold (5 folds) by subject ID
-- SMOTE applied only within training folds
-- StandardScaler for normalization
-- **No subject overlap** between train and test
+| Confusion Matrix | Permutation Feature Importance |
+|---|---|
+| ![Confusion Matrix](reports/figures/confusion_matrix.png) | ![Feature Importance](reports/figures/feature_importance.png) |
 
-**Note:** These honest metrics reflect proper validation and are significantly more reliable than the initial ~95% results which had data leakage issues.
+## Project Structure
 
-## 📁 Project Structure
-
-```
+```text
 Parkinson Disease/
-│
-├── 📓 Notebooks/
-│   ├── 01_Exploratory_Data_Analysis.ipynb          # EDA and visualization
-│   ├── 02_CORRECTED_Proper_Validation.ipynb        # ✅ CORRECTED validation
-│   ├── 02_Advanced_Machine_Learning.ipynb          # Initial ML (has leakage)
-│   ├── 03_Deep_Learning_Neural_Networks.ipynb      # Neural networks
-│   ├── 04_Feature_Engineering.ipynb                # Feature creation
-│   └── Parkinson_s Disease Prediction.ipynb        # Original notebook
-│
-├── 📊 Data/
-│   ├── parkinsons.data                             # Dataset
-│   └── ParkinsonNames.txt                          # Feature descriptions
-│
-├── 🌐 Web Application/
-│   └── app.py                                      # Streamlit demo app (local)
-│
-├── 📋 Documentation/
-│   ├── README.md                                   # This file
-│   ├── requirements.txt                            # Dependencies
-│   └── URGENT_FIXES.md                             # Methodology corrections
-│
-└── 📈 Results/ (Generated after running corrected notebook)
-    └── corrected_validation_results.csv            # Honest metrics
-```
-│   ├── scaler.pkl                                  # Feature scaler
-│   ├── simple_nn_model.h5                          # Simple neural network
-│   ├── deep_nn_model.h5                            # Deep neural network
-│   └── regularized_nn_model.h5                     # Regularized NN
-│
-├── 📈 Results/ (Generated after training)
-│   ├── baseline_model_results.csv                  # Baseline performance
-│   ├── final_model_results.csv                     # Final performance
-│   ├── deep_learning_results.csv                   # DL performance
-│   ├── feature_engineering_comparison.csv          # FE comparison
-│   ├── feature_importance_rf.csv                   # RF feature importance
-│   ├── feature_importance_xgb.csv                  # XGB feature importance
-│   ├── nn_feature_importance.csv                   # NN feature importance
-│   └── all_models_comparison.csv                   # Complete comparison
-│
-├── 🌐 Web Application/
-│   └── app.py                                      # Streamlit web app
-│
-├── 📋 Documentation/
-│   ├── README.md                                   # This file
-│   └── requirements.txt                            # Dependencies
-│
-└── 🖼️ Images/ (Optional)
-    └── screenshots/                                # App screenshots
+├── src/
+│   ├── config.py              # Canonical paths, 22-feature schema, bounds
+│   ├── data.py                # Dataset loader, subject ID parser, schema checks
+│   ├── features.py            # Leak-free row-wise VoiceFeatureEngineer
+│   ├── sampling.py            # Fold-safe SMOTE oversampler
+│   ├── validation.py          # StratifiedGroupKFold evaluator & overlap assertions
+│   ├── models.py              # Candidate classifier registry & pipeline builder
+│   ├── tuning.py              # Subject-wise grid search & threshold calibration
+│   ├── interpretability.py    # Held-out CV permutation importance
+│   ├── visualization.py       # Matplotlib evaluation & EDA figure generators
+│   ├── predict.py             # Single-sample and batch CSV inference API
+│   └── app_utils.py           # Artifact loaders for the Streamlit demo
+├── scripts/
+│   ├── train.py               # End-to-end training, tuning, plots, and model export
+│   └── predict.py             # CLI prediction tool (JSON or CSV)
+├── tests/
+│   ├── test_data.py           # Schema, subject extraction, and count tests
+│   ├── test_validation.py     # Zero-overlap, invariance, and SMOTE tests
+│   ├── test_pipeline.py       # End-to-end training, persistence, and inference tests
+│   └── test_app_utils.py      # Streamlit artifact-loading tests
+├── models/
+│   ├── best_parkinsons_model.joblib
+│   └── model_metadata.json
+├── results/
+│   ├── cv_model_comparison.csv
+│   ├── tuned_model_comparison.csv
+│   ├── fold_metrics.csv
+│   ├── feature_importance.csv
+│   └── validation_summary.json
+├── reports/figures/           # Generated evaluation plots
+├── app.py                     # Local Streamlit screening demo
+├── parkinsons.data            # Oxford Parkinson's dataset
+├── ParkinsonNames.txt         # Original UCI dataset description
+├── pyproject.toml             # Project packaging metadata
+├── requirements.txt           # Python dependencies
+└── LICENSE                    # MIT License
 ```
 
-## 🔧 Installation
+## Quickstart
 
-### Prerequisites
+### 1. Install Dependencies
 
-- Python 3.8 or higher
-- pip package manager
-- (Optional) Virtual environment tool (venv, conda)
-
-### Step-by-Step Installation
-
-1. **Clone or Download the Repository**
-   ```bash
-   cd "Parkinson Disease"
-   ```
-
-2. **Create Virtual Environment (Recommended)**
-   ```bash
-   # Using venv
-   python -m venv venv
-   
-   # Activate on Windows
-   venv\Scripts\activate
-   
-   # Activate on macOS/Linux
-   source venv/bin/activate
-   ```
-
-3. **Install Required Packages**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Verify Installation**
-   ```bash
-   python -c "import sklearn, tensorflow, streamlit; print('All packages installed successfully!')"
-   ```
-
-## 🚀 Usage
-
-### Running Jupyter Notebooks
-
-1. **Start Jupyter Notebook/Lab**
-   ```bash
-   jupyter notebook
-   # or
-   jupyter lab
-   ```
-
-2. **Execute Notebooks in Order**
-   - `01_Exploratory_Data_Analysis.ipynb` - Understanding the data
-   - `02_Advanced_Machine_Learning.ipynb` - Train ML models
-   - `03_Deep_Learning_Neural_Networks.ipynb` - Train DL models
-   - `04_Feature_Engineering.ipynb` - Advanced feature engineering
-
-### Running the Web Application
-
-1. **Ensure Models are Trained**
-   - Run notebook `02_Advanced_Machine_Learning.ipynb` to generate model files
-
-2. **Launch Streamlit App**
-   ```bash
-   streamlit run app.py
-   ```
-
-3. **Access the Application**
-   - Open browser and navigate to: `http://localhost:8501`
-   - Use the sidebar to navigate between pages
-   - Try example data or input custom values
-
-### Making Predictions
-
-#### Using the Web App:
-1. Navigate to "Make Prediction" page
-2. Choose input method:
-   - **Manual Input**: Enter values in tabbed interface
-   - **Example Data**: Load pre-configured examples
-   - **CSV Upload**: Upload batch data
-3. Click "Predict" to get results
-4. View confidence scores and feature analysis
-
-#### Using Notebooks:
-```python
-import joblib
-import pandas as pd
-
-# Load model and scaler
-model = joblib.load('random_forest_tuned.pkl')
-scaler = joblib.load('scaler.pkl')
-
-# Prepare your data
-X_new = pd.DataFrame([your_feature_values])
-
-# Scale and predict
-X_scaled = scaler.transform(X_new)
-prediction = model.predict(X_scaled)
-probability = model.predict_proba(X_scaled)
-
-print(f"Prediction: {'Parkinson\'s' if prediction[0] == 1 else 'Healthy'}")
-print(f"Confidence: {probability[0][prediction[0]] * 100:.2f}%")
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-## 📓 Notebooks Overview
+### 2. Run Subject-Wise Training & Evaluation
 
-### 1. Exploratory Data Analysis (EDA)
-**File:** `01_Exploratory_Data_Analysis.ipynb`
-
-**Contents:**
-- Dataset overview and statistics
-- Class distribution analysis (imbalance identification)
-- Feature distributions by class
-- Correlation analysis and heatmaps
-- Statistical significance testing (t-tests)
-- Box plots for outlier detection
-- Violin plots for distribution comparison
-- Pairplots for feature relationships
-- Key findings and recommendations
-
-**Key Insights:**
-- Dataset is imbalanced (75% Parkinson's, 25% Healthy)
-- Multiple features show statistically significant differences
-- High correlation between some features (multicollinearity)
-- All feature groups show discriminative power
-
-### 2. Advanced Machine Learning
-**File:** `02_Advanced_Machine_Learning.ipynb`
-
-**Contents:**
-- Data preprocessing (scaling, splitting)
-- SMOTE for class balancing
-- 9 baseline models comparison
-- Hyperparameter tuning (GridSearchCV)
-- Cross-validation (5-fold stratified)
-- Confusion matrices
-- ROC curves and AUC analysis
-- Precision-Recall curves
-- Feature importance analysis
-- Ensemble methods (Voting Classifier)
-- Model persistence
-
-**Models Trained:**
-- Logistic Regression
-- Random Forest (Tuned)
-- XGBoost (Tuned)
-- SVM (Tuned)
-- KNN
-- Decision Tree
-- Gradient Boosting
-- Naive Bayes
-- AdaBoost
-- Voting Ensemble
-
-**Best Performance:** 95%+ F1-Score
-
-### 3. Deep Learning Neural Networks
-**File:** `03_Deep_Learning_Neural_Networks.ipynb`
-
-**Contents:**
-- Neural network architectures
-- Custom metrics (F1, Precision, Recall)
-- Regularization techniques
-- Training history visualization
-- Comparison with traditional ML
-- Feature importance from weights
-- Model saving in H5 format
-
-**Architectures:**
-1. **Simple NN**: 3 hidden layers (64→32→16) with Dropout
-2. **Deep NN**: 4 hidden layers with Batch Normalization
-3. **Regularized NN**: L2 regularization + high dropout
-
-**Techniques:**
-- Dropout (0.2-0.5)
-- Batch Normalization
-- L2 Regularization
-- EarlyStopping
-- ReduceLROnPlateau
-- Adam Optimizer
-
-### 4. Feature Engineering
-**File:** `04_Feature_Engineering.ipynb`
-
-**Contents:**
-- Creation of 25+ new features
-- Feature selection comparison
-- Dimensionality reduction (PCA, t-SNE)
-- Sampling methods comparison
-- Performance impact analysis
-- Recommendations for deployment
-
-**Feature Engineering:**
-- Ratios (Jitter/Shimmer ratios)
-- Interactions (feature products)
-- Aggregations (mean, std by groups)
-- Log transformations
-- Polynomial features
-
-**Selection Methods:**
-- SelectKBest (univariate)
-- Recursive Feature Elimination (RFE)
-- Tree-based selection
-- Variance Threshold
-- PCA (95% variance)
-
-**Sampling Methods:**
-- SMOTE
-- ADASYN
-- BorderlineSMOTE
-- SVMSMOTE
-- SMOTETomek
-- Random Undersampling
-
-## 🌐 Web Application
-
-### Features
-
-#### 🏠 Home Page
-- Project overview and introduction
-- Key features and highlights
-- Performance metrics visualization
-- Quick navigation guide
-
-#### 🔮 Prediction Page
-- **Manual Input**: Tabbed interface for all 22 features
-  - Frequency measurements
-  - Jitter measurements
-  - Shimmer measurements
-  - Noise measurements
-  - Nonlinear measurements
-- **Example Data**: One-click load healthy/Parkinson's examples
-- **CSV Upload**: Batch predictions from file
-- **Results Display**:
-  - Prediction (Healthy/Parkinson's)
-  - Confidence score with gauge
-  - Feature visualization
-  - Important notes and disclaimers
-
-#### 📊 Model Information Page
-- Performance metrics table
-- Model comparison charts
-- Feature importance visualization
-- Technical details and architecture
-
-#### ℹ️ About Page
-- Detailed project documentation
-- Methodology explanation
-- Dataset information
-- Technologies used
-- References and citations
-- Disclaimer and usage notes
-
-### Screenshots
-
-*(Add screenshots here after running the app)*
-
-## 📊 Model Performance
-
-### Best Traditional ML Model: Random Forest (Tuned)
-
-| Metric | Score |
-|--------|-------|
-| **Accuracy** | 95.4% |
-| **Precision** | 96.2% |
-| **Recall** | 94.1% |
-| **F1-Score** | 95.1% |
-| **ROC-AUC** | 97.8% |
-
-### Best Deep Learning Model: Deep Neural Network
-
-| Metric | Score |
-|--------|-------|
-| **Accuracy** | 94.9% |
-| **Precision** | 95.3% |
-| **Recall** | 93.8% |
-| **F1-Score** | 94.5% |
-| **ROC-AUC** | 97.2% |
-
-### Model Comparison Summary
-
-| Model | Accuracy | Precision | Recall | F1-Score | ROC-AUC |
-|-------|----------|-----------|--------|----------|---------|
-| Random Forest (Tuned) | 0.954 | 0.962 | 0.941 | 0.951 | 0.978 |
-| XGBoost (Tuned) | 0.949 | 0.955 | 0.938 | 0.946 | 0.975 |
-| SVM (Tuned) | 0.944 | 0.950 | 0.933 | 0.941 | 0.972 |
-| Deep NN | 0.949 | 0.953 | 0.938 | 0.945 | 0.972 |
-| Voting Ensemble | 0.956 | 0.963 | 0.944 | 0.953 | 0.979 |
-
-### Top 10 Most Important Features
-
-1. **PPE** - Pitch Period Entropy
-2. **spread1** - Nonlinear fundamental frequency variation
-3. **MDVP:Fo(Hz)** - Average vocal fundamental frequency
-4. **RPDE** - Recurrence Period Density Entropy
-5. **DFA** - Detrended Fluctuation Analysis
-6. **MDVP:Shimmer** - Amplitude variation
-7. **Shimmer:APQ5** - Five-point Amplitude Perturbation Quotient
-8. **MDVP:Fhi(Hz)** - Maximum vocal fundamental frequency
-9. **spread2** - Nonlinear fundamental frequency variation
-10. **D2** - Correlation dimension
-
-## 🛠️ Technologies Used
-
-### Programming Languages
-- **Python 3.8+**: Core programming language
-
-### Machine Learning & Data Science
-- **scikit-learn 1.0+**: ML algorithms, preprocessing, evaluation
-- **XGBoost**: Gradient boosting
-- **imbalanced-learn**: SMOTE and sampling techniques
-- **pandas**: Data manipulation
-- **numpy**: Numerical computing
-- **scipy**: Scientific computing and statistics
-
-### Deep Learning
-- **TensorFlow 2.x**: Neural network framework
-- **Keras**: High-level neural networks API
-
-### Visualization
-- **matplotlib**: Static plots
-- **seaborn**: Statistical visualizations
-- **plotly**: Interactive visualizations
-
-### Web Application
-- **Streamlit**: Web app framework
-- **Pillow**: Image processing
-
-### Development Tools
-- **Jupyter Notebook/Lab**: Interactive development
-- **joblib**: Model serialization
-
-## 📚 Dataset Information
-
-### Source
-**Oxford Parkinson's Disease Detection Dataset**
-- Created by: Max Little, University of Oxford
-- Collaboration: National Centre for Voice and Speech, Denver, Colorado
-- Year: 2008
-
-### Dataset Characteristics
-- **Instances**: 195 voice recordings
-- **Participants**: 31 individuals
-  - 23 with Parkinson's Disease
-  - 8 healthy controls
-- **Features**: 22 biomedical voice measurements
-- **Target**: Binary (0 = Healthy, 1 = Parkinson's)
-- **Recordings per participant**: ~6 on average
-
-### Features Description
-
-#### Frequency Features (3)
-- `MDVP:Fo(Hz)` - Average vocal fundamental frequency
-- `MDVP:Fhi(Hz)` - Maximum vocal fundamental frequency
-- `MDVP:Flo(Hz)` - Minimum vocal fundamental frequency
-
-#### Jitter Features (5) - Frequency Variation
-- `MDVP:Jitter(%)` - Jitter percentage
-- `MDVP:Jitter(Abs)` - Absolute jitter
-- `MDVP:RAP` - Relative amplitude perturbation
-- `MDVP:PPQ` - Five-point period perturbation quotient
-- `Jitter:DDP` - Average absolute difference of differences
-
-#### Shimmer Features (6) - Amplitude Variation
-- `MDVP:Shimmer` - Shimmer
-- `MDVP:Shimmer(dB)` - Shimmer in dB
-- `Shimmer:APQ3` - Three-point amplitude perturbation quotient
-- `Shimmer:APQ5` - Five-point amplitude perturbation quotient
-- `MDVP:APQ` - Amplitude perturbation quotient
-- `Shimmer:DDA` - Average absolute difference of differences
-
-#### Noise Features (2)
-- `NHR` - Noise-to-harmonics ratio
-- `HNR` - Harmonics-to-noise ratio
-
-#### Nonlinear Features (6)
-- `RPDE` - Recurrence period density entropy
-- `DFA` - Detrended fluctuation analysis
-- `spread1` - Nonlinear measure of fundamental frequency variation
-- `spread2` - Nonlinear measure of fundamental frequency variation
-- `D2` - Correlation dimension
-- `PPE` - Pitch period entropy
-
-### Citation
-
-If you use this dataset, please cite:
-
-```
-Little, M.A., McSharry, P.E., Roberts, S.J., Costello, D.A.E., Moroz, I.M. (2007)
-"Exploiting Nonlinear Recurrence and Fractal Scaling Properties for Voice Disorder Detection"
-BioMedical Engineering OnLine, 6:23
-
-Little, M.A., McSharry, P.E., Hunter, E.J., Ramig, L.O. (2009)
-"Suitability of dysphonia measurements for telemonitoring of Parkinson's disease"
-IEEE Transactions on Biomedical Engineering, 56(4):1015-1022
+```bash
+python scripts/train.py
 ```
 
-## 📈 Results
+This benchmarks all 7 candidate models, tunes hyperparameters with `StratifiedGroupKFold`, computes held-out permutation importance, saves figures to `reports/figures/`, exports CSV/JSON metrics to `results/`, and persists the trained pipeline to `models/best_parkinsons_model.joblib`.
 
-### Key Achievements
+### 3. Run Inference from CLI
 
-✅ **High Performance**: Achieved 95%+ F1-Score across multiple models
+```bash
+python scripts/predict.py --input-csv parkinsons.data --output-csv results/sample_predictions.csv
+```
 
-✅ **Comprehensive Analysis**: 4 detailed Jupyter notebooks with extensive analysis
+### 4. Run Unit & Integration Tests
 
-✅ **Multiple Approaches**: Compared 9+ ML algorithms and 3 DL architectures
+```bash
+python -m unittest discover -s tests -v
+```
 
-✅ **Feature Engineering**: Created 25+ new features with demonstrated impact
+### 5. Launch the Local Streamlit Demo
 
-✅ **Class Imbalance Handled**: Tested 6 different sampling techniques
+```bash
+streamlit run app.py
+```
 
-✅ **Production-Ready**: Deployed web application with real-time predictions
+## References
 
-✅ **Well-Documented**: Comprehensive README and in-code documentation
+- Little, M.A., McSharry, P.E., Roberts, S.J., Costello, D.A.E., & Moroz, I.M. (2007). *Exploiting Nonlinear Recurrence and Fractal Scaling Properties for Voice Disorder Detection*. BioMedical Engineering OnLine, 6:23.
+- Little, M.A., McSharry, P.E., Hunter, E.J., & Ramig, L.O. (2009). *Suitability of dysphonia measurements for telemonitoring of Parkinson's disease*. IEEE Transactions on Biomedical Engineering, 56(4):1015–1022.
 
-### Performance Insights
+## Disclaimer & License
 
-1. **Ensemble methods** (Voting Classifier) achieved the best performance
-2. **Feature engineering** improved model performance by 2-3%
-3. **SMOTE** was the most effective sampling method for this dataset
-4. **Deep Learning** achieved comparable performance to traditional ML
-5. **Top 5 features** contributed to 70%+ of model importance
-
-### Clinical Significance
-
-- **High Recall (94%+)**: Minimizes false negatives (missed diagnoses)
-- **High Precision (96%+)**: Minimizes false positives (incorrect diagnoses)
-- **Balanced Performance**: Suitable for clinical screening applications
-- **Non-invasive**: Voice analysis is easy and cost-effective
-
-## 🔮 Future Improvements
-
-### Model Enhancements
-- [ ] Implement AutoML for automated model selection
-- [ ] Try advanced architectures (LSTM, CNN for spectrograms)
-- [ ] Experiment with semi-supervised learning
-- [ ] Implement model interpretability (SHAP, LIME)
-- [ ] Add uncertainty quantification
-
-### Feature Engineering
-- [ ] Extract additional voice features (MFCC, spectral features)
-- [ ] Implement automated feature engineering (Featuretools)
-- [ ] Try deep feature learning
-- [ ] Add temporal features from multiple recordings
-
-### Deployment
-- [ ] Containerize with Docker
-- [ ] Deploy to cloud (AWS, Azure, GCP)
-- [ ] Create REST API (FastAPI/Flask)
-- [ ] Add authentication and user management
-- [ ] Implement batch processing pipeline
-- [ ] Add model monitoring and retraining
-
-### Data
-- [ ] Collect more diverse data
-- [ ] Include multi-language support
-- [ ] Add longitudinal data tracking
-- [ ] Include severity classification
-- [ ] Collect real-world validation data
-
-### Application
-- [ ] Mobile app development
-- [ ] Real-time audio recording and analysis
-- [ ] Integration with electronic health records
-- [ ] Multi-disease prediction (other neurological conditions)
-- [ ] Patient dashboard for tracking
-
-## 🤝 Contributing
-
-Contributions are welcome! Here's how you can help:
-
-1. **Fork the repository**
-2. **Create a feature branch** (`git checkout -b feature/AmazingFeature`)
-3. **Commit your changes** (`git commit -m 'Add some AmazingFeature'`)
-4. **Push to the branch** (`git push origin feature/AmazingFeature`)
-5. **Open a Pull Request**
-
-### Areas for Contribution
-- Code optimization and refactoring
-- Additional model implementations
-- UI/UX improvements
-- Documentation enhancements
-- Bug fixes
-- New features
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## ⚠️ Disclaimer
-
-**IMPORTANT:** This application is designed for **educational and research purposes only**. 
-
-The predictions made by this system should **NOT** be used as a substitute for professional medical diagnosis, advice, or treatment. Parkinson's Disease diagnosis requires comprehensive clinical evaluation by qualified healthcare professionals, including:
-
-- Detailed medical history
-- Neurological examination
-- Imaging studies (MRI, DATscan)
-- Laboratory tests
-- Assessment by movement disorder specialists
-
-**Always consult with qualified healthcare professionals** for proper medical evaluation, diagnosis, and treatment.
-
-## 🙏 Acknowledgments
-
-- **Dataset**: Max Little, University of Oxford; National Centre for Voice and Speech, Denver, Colorado
-- **UCI Machine Learning Repository**: For hosting the dataset
-- **Research Papers**: For methodology and feature extraction techniques
-- **Open Source Community**: For the amazing tools and libraries
-- **Streamlit**: For the excellent web app framework
-
-## 📧 Contact
-
-**For Questions, Collaborations, or Feedback:**
-
-- 📧 Email: [Your Email]
-- 💼 LinkedIn: [Your LinkedIn]
-- 🐱 GitHub: [Your GitHub]
-- 🌐 Portfolio: [Your Portfolio Website]
-
----
-
-<div align="center">
-
-**Made with ❤️ for AI/ML Portfolio and Scholarship Application**
-
-⭐ Star this repository if you found it helpful!
-
-</div>
+This project is intended strictly for **educational and research purposes** and must not be used for clinical diagnosis or medical decision-making. Licensed under the [MIT License](LICENSE).
